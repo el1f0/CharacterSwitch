@@ -253,10 +253,10 @@ Hook.Add("think", "CycleCharacter", function()
         return
     end
 
-    if PlayerInput.KeyHit(Keys.Z) then
+    if PlayerInput.KeyHit(InputType.SelectNextCharacter) then
         print("[CharacterSwitch] Keypress Z")
         CycleCharacter(1)
-    elseif PlayerInput.KeyHit(Keys.X) then
+    elseif PlayerInput.KeyHit(InputType.SelectPreviousCharacter) then
         print("[CharacterSwitch] Keypress X")
         CycleCharacter(-1)
     end
