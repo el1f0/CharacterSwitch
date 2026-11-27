@@ -1,6 +1,6 @@
 if CLIENT then return end
 
-print("[CharacterSwitch] SCRIPT LOADED")
+print("[CharacterSwitch] SERVER SCRIPT LOADED")
 
 local clientNameList = {}
 
@@ -42,9 +42,7 @@ Hook.Patch(
     },
     function(instance, ptable)
         if ptable["isRemotePlayer"] == true and ptable["hasAi"] == false then
-            print("*** PLAYER CHARACTER ***")
-            print("forcing hasAi=true")
-
+            print("[CharacterSwitch] Forcing hasAi=true")
             ptable["hasAi"] = true
         end
 
