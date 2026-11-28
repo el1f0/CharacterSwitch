@@ -52,6 +52,22 @@ Hook.Patch(
 )
 
 Hook.Patch(
+    "CharacterSwitchBeforePlayerSave",
+    "Barotrauma.MultiPlayerCampaign",
+    "SavePlayers",
+    function(instance, ptable)
+        print("[CharacterSwitch] CHANGE BEFORE PLAYER SAVE")
+
+        UpdateClientNameList()
+        for clientName in clientNameList do
+            ChangeCharacter(clientName, clientName)
+        end
+    end,
+    Hook.HookMethodType.Before
+)
+
+--[[
+Hook.Patch(
     "ChangeCharacterBeforeSave",
     "Barotrauma.Networking.GameServer",
     "ClientReadServerCommand",
@@ -78,6 +94,15 @@ Hook.Patch(
                 else
                     print("[CharacterSwitch] END ROUND")
                 end
+            else
+                local continueCampaign = inc.ReadBoolean()
+
+                UpdateClientNameList()
+                for clientName in clientNameList do
+                    ChangeCharacter(clientName, clientName)
+                end
+
+                print("[CharacterSwitch] DESTINATION SELECTED AND STARTED")
             end
         end
 
@@ -85,11 +110,19 @@ Hook.Patch(
     end
 )
 
-Hook.add("roundEnd", function()
-    UpdateClientNameList()
-    for clientName in clientNameList do
-        ChangeCharacter(clientName, clientName)
-    end
-    print("[CharacterSwitch] ROUND END")
+Hook.Patch(
+    "CharacterSwitchLevelTransition",
+    "Barotrauma.MultiPlayerCampaign",
+    "DoLevelTransition",
+    nil,
+    function(instance, ptable)
 
-end)
+        UpdateClientNameList()
+        for clientName in clientNameList do
+            ChangeCharacter(clientName, clientName)
+        end
+        print("[CharacterSwitch] LEVEL TRANSITION")
+    end,
+    Hook.HookMethodType.Before
+)
+]]

@@ -1,9 +1,12 @@
 if SERVER or Game.IsSingleplayer then return end
 
+print("[CharacterSwitch] CLIENT SCRIPT LOADED")
+
 local localClient = nil
 local mainCharacter = nil
 local myTeamID = nil
 local playableCharacterList = {}
+local initialized
 
 local function FindMainCharacter()
     print("[CharacterSwitch] Finding main character")
@@ -60,9 +63,7 @@ local function RefreshPlayableCharacterList()
     for _, character in pairs(Character.CharacterList) do
         if character ~= nil
                         and not character.IsDead
-                        and (Util.FindClientCharacter(character) == nil or character == mainCharacter)
                         and character.TeamID == myTeamID then
-            print("[CharacterSwitch] Found character: ", character.Name)
             table.insert(playableCharacterList, character)
         end
     end
@@ -105,7 +106,7 @@ local function CycleCharacter(offset)
 end
 
 local function RefreshData(loop)
-    if loop==true then
+    if loop == true then
         Timer.Wait(function()
             if FindMainCharacter() then
                 RefreshPlayableCharacterList()
@@ -130,15 +131,11 @@ Hook.Add("think", "CycleCharacter", function()
     if PlayerInput.KeyHit(InputType.SelectNextCharacter) then
         print("[CharacterSwitch] Next character")
         CycleCharacter(1)
+
     elseif PlayerInput.KeyHit(InputType.SelectPreviousCharacter) then
         print("[CharacterSwitch] Previous character")
         CycleCharacter(-1)
     end
-end)
-
-Hook.Add("roundStart", "UpdateCharacterSwitchMenu", function()
-    print("[CharacterSwitch] ROUND START")
-    RefreshData(true)
 end)
 
 Hook.Patch(
@@ -184,9 +181,15 @@ Hook.Add("character.death", "RefreshDataOnCharacterDeath", function(character)
     end
 end)
 
-Hook.Add("character.created", "RefreshDataOnCharacterCreated", function(character)
-    RefreshData(true)
+Hook.Add("roundStart", "ResetInitializedOnRoundStart", function()
+    initialized = false
 end)
 
---DrawCharacterSwitchMenu()
-RefreshData(false)
+Hook.Add("think", "Initialize", function()
+   local character = Character.Controlled
+
+   if character ~= nil and not initialized then
+       RefreshData(true)
+       initialized = true
+    end
+end)
