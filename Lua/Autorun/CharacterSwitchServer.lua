@@ -66,6 +66,21 @@ Hook.Patch(
     Hook.HookMethodType.Before
 )
 
+Hook.Patch(
+    "CharacterSwitchBeforeXP",
+    "Barotrauma.Mission",
+    "DistributeExperienceToCrew",
+    function(instance, ptable)
+        print("[CharacterSwitch] CHANGE BEFORE XP DISTRIBUTION")
+
+        UpdateClientNameList()
+        for clientName in clientNameList do
+            ChangeCharacter(clientName, clientName)
+        end
+    end,
+    Hook.HookMethodType.Before
+)
+
 --[[
 Hook.Patch(
     "ChangeCharacterBeforeSave",
