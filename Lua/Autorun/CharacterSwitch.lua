@@ -6,7 +6,9 @@ local localClient = nil
 local mainCharacter = nil
 local myTeamID = nil
 local playableCharacterList = {}
-local initialized
+local initialized = false
+local refreshedData = false
+local oldPlayableCharacterListSize = #playableCharacterList
 
 local function FindMainCharacter()
     print("[CharacterSwitch] Finding main character")
@@ -110,6 +112,7 @@ local function RefreshData(loop)
         Timer.Wait(function()
             if FindMainCharacter() then
                 RefreshPlayableCharacterList()
+                refreshedData = true
                 return
             else
                 Timer.Wait(function()
@@ -120,10 +123,12 @@ local function RefreshData(loop)
     else
         FindMainCharacter()
         RefreshPlayableCharacterList()
+        refreshedData = true
     end
 end
 
 Hook.Add("think", "CycleCharacter", function()
+    if not initialized then return end
     if GUI.KeyboardDispatcher.Subscriber ~= nil then
         return
     end
@@ -181,15 +186,34 @@ Hook.Add("character.death", "RefreshDataOnCharacterDeath", function(character)
     end
 end)
 
+Hook.Add("character.created", "RefreshDataOnCharacterDeath", function(character)
+    if character.TeamID == myTeamID then
+        RefreshPlayableCharacterList()
+    end
+end)
+
 Hook.Add("roundStart", "ResetInitializedOnRoundStart", function()
     initialized = false
+    refreshedData = false
+end)
+
+Hook.Add("roundEnd", "ResetInitializedOnRoundEnd", function()
+    initialized = false
+    refreshedData = false
 end)
 
 Hook.Add("think", "Initialize", function()
-   local character = Character.Controlled
+    local character = Character.Controlled
 
-   if character ~= nil and not initialized then
-       RefreshData(true)
-       initialized = true
+    if character ~= nil and not refreshedData then
+        RefreshData(True)
+    elseif (#playableCharacterList ~= oldPlayableCharacterListSize) then
+        initialized = false
+        print("[CharacterSwitch] CharacterList size mismatch: ", oldPlayableCharacterListSize, " ", #playableCharacterList)
+        oldPlayableCharacterListSize = #playableCharacterList
+        RefreshPlayableCharacterList()
+    elseif refreshedData then
+        initialized = true
     end
+
 end)
