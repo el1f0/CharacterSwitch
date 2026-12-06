@@ -160,7 +160,6 @@ end)
 Hook.Add("client.connected", "SendPlayableCharacterIDList", function(client)
     print("[CharacterSwitch] Player joined, refreshing character list")
     SendPlayableCharacterIDList()
-    -- Your code here
 end)
 
 Hook.Add("roundStart", "SendPlayableCharacterIDList", function()
