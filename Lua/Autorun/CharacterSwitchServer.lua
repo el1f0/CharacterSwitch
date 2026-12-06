@@ -2,60 +2,70 @@ if CLIENT then return end
 
 print("[CharacterSwitch] SERVER SCRIPT LOADED")
 
-local clientNameList = {}
+local originalCharacters = {}
 
-local function UpdateClientNameList()
-    clientNameList = {}
+local function ChangeCharacter(client, targetCharacter)
+    client.SetClientCharacter(targetCharacter)
+    print("[CharacterSwitch] Changed Character to ", targetCharacter.Name)
+end
+
+local function RestoreOriginalCharacters()
     for _, client in pairs(Client.ClientList) do
-        if client.Character ~= nil then
-            table.insert(clientNameList, client.Name)
+        local originalCharacter = originalCharacters[client]
+
+        if originalCharacter ~= nil then
+            ChangeCharacter(client, originalCharacter)
+            originalCharacters[client] = nil
         end
     end
 end
 
-local function ChangeCharacter(clientName, targetName)
-    local command = string.format('setclientcharacter "%s" "%s"', clientName, targetName)
-    Game.ExecuteCommand(command)
-    print("[CharacterSwitch] Changed Character to ", targetName)
-end
-
-local function SendPlayableCharacterAmount(client)
+local function SendPlayableCharacterIDList(client)
     if (client == nil) then
-        print("send all")
         for _, client in pairs(Client.ClientList) do
             if client.Character ~= nil then
-                local characterListSize = 0
+                local characterIdList = {}
                 for _, character in pairs(Character.CharacterList) do
                     if character ~= nil
                                     and not character.IsDead
                                     and character.TeamID == client.Character.TeamID then
-                        characterListSize = characterListSize + 1
+                        table.insert(characterIdList, character.ID)
                     end
                 end
 
 
-                local msg = Networking.Start("PlayableCharacterAmount")
+                local msg = Networking.Start("PlayableCharacterIDList")
 
-                msg.WriteInt32(characterListSize)
+                msg.WriteInt32(#characterIdList)
+
+                for _, id in pairs(characterIdList) do
+                    msg.WriteUInt16(id)
+                end
+
                 Networking.Send(msg, client.Connection)
 
             end
         end
     else
-        print("send specific")
         if client.Character ~= nil then
-            local characterListSize = 0
+            local characterIdList = {}
             for _, character in pairs(Character.CharacterList) do
                 if character ~= nil
                                 and not character.IsDead
                                 and character.TeamID == client.Character.TeamID then
-                    characterListSize = characterListSize + 1
+                    table.insert(characterIdList, character.ID)
                 end
             end
 
-            local msg = Networking.Start("PlayableCharacterAmount")
 
-            msg.WriteInt32(characterListSize)
+            local msg = Networking.Start("PlayableCharacterIDList")
+
+            msg.WriteInt32(#characterIdList)
+
+            for _, id in pairs(characterIdList) do
+                msg.WriteUInt16(id)
+            end
+
             Networking.Send(msg, client.Connection)
 
         end
@@ -63,14 +73,25 @@ local function SendPlayableCharacterAmount(client)
 end
 
 Networking.Receive("ChangeCharacter", function(msg, client)
-    local text = msg.ReadString()
-    ChangeCharacter(client.Name, text)
+    local characterID = msg.ReadUInt16()
+    local character = Entity.FindEntityByID(characterID)
+
+    if character == nil then
+        print("[CharacerSwitch] Could not find character")
+        return
+    end
+
+    if originalCharacters[client] == nil then
+        originalCharacters[client] = client.Character
+    end
+
+    ChangeCharacter(client, character)
 end)
 
-Networking.Receive("GetPlayableCharacterAmount", function(msg, client)
+Networking.Receive("GetPlayableCharacterIDList", function(msg, client)
     local shouldSend = msg.ReadBoolean()
     if shouldSend then
-        SendPlayableCharacterAmount(client)
+        SendPlayableCharacterIDList(client)
     end
 end)
 
@@ -92,7 +113,7 @@ Hook.Patch(
     },
     function(instance, ptable)
         if ptable["isRemotePlayer"] == true and ptable["hasAi"] == false then
-            print("[CharacterSwitch] Forcing hasAi=true")
+            print("[CharacterSwitch] Forcing hasAi=true for player character")
             ptable["hasAi"] = true
         end
 
@@ -106,12 +127,8 @@ Hook.Patch(
     "Barotrauma.MultiPlayerCampaign",
     "SavePlayers",
     function(instance, ptable)
-        print("[CharacterSwitch] CHANGE BEFORE PLAYER SAVE")
-
-        UpdateClientNameList()
-        for clientName in clientNameList do
-            ChangeCharacter(clientName, clientName)
-        end
+        print("[CharacterSwitch] Reset to original character before player save")
+        RestoreOriginalCharacters()
     end,
     Hook.HookMethodType.Before
 )
@@ -121,28 +138,32 @@ Hook.Patch(
     "Barotrauma.Mission",
     "DistributeExperienceToCrew",
     function(instance, ptable)
-        print("[CharacterSwitch] CHANGE BEFORE XP DISTRIBUTION")
-
-        UpdateClientNameList()
-        for clientName in clientNameList do
-            ChangeCharacter(clientName, clientName)
-        end
+        print("[CharacterSwitch] Reset to original character before xp distribution")
+        RestoreOriginalCharacters()
     end,
     Hook.HookMethodType.Before
 )
 
-Hook.Add("character.created", "SendPlayableCharacterAmount", function()
-    SendPlayableCharacterAmount()
+Hook.Add("character.created", "SendPlayableCharacterIDList", function()
+    SendPlayableCharacterIDList()
 end)
 
-Hook.Add("character.death", "SendPlayableCharacterAmount", function()
-    SendPlayableCharacterAmount()
+Hook.Add("character.death", "SendPlayableCharacterIDList", function()
+    print("[CharacterSwitch] Some character has died, refreshing character list")
+    SendPlayableCharacterIDList()
 end)
 
-Hook.Add("character.giveJobItems", "SendPlayableCharacterAmount", function()
-    SendPlayableCharacterAmount()
+Hook.Add("character.giveJobItems", "SendPlayableCharacterIDList", function()
+    SendPlayableCharacterIDList()
 end)
 
-Hook.Add("roundStart", "SendPlayableCharacterAmount", function()
-    SendPlayableCharacterAmount()
+Hook.Add("client.connected", "SendPlayableCharacterIDList", function(client)
+    print("[CharacterSwitch] Player joined, refreshing character list")
+    SendPlayableCharacterIDList()
+    -- Your code here
+end)
+
+Hook.Add("roundStart", "SendPlayableCharacterIDList", function()
+    SendPlayableCharacterIDList()
+    originalCharacters = {}
 end)
