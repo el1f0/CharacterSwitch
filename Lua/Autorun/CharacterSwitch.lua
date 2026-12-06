@@ -2,28 +2,10 @@ if SERVER or Game.IsSingleplayer then return end
 
 print("[CharacterSwitch] CLIENT SCRIPT LOADED")
 
-local localClient = nil
-local mainCharacter = nil
-local myTeamID = nil
+
 local playableCharacterList = {}
 local initialized = false
-local refreshedData = false
-local playableCharacterAmount = #playableCharacterList
-
-local function FindMainCharacter()
-    print("[CharacterSwitch] Finding main character")
-    for _, client in pairs(Client.ClientList) do
-        if client.Character == Character.Controlled and Character.Controlled ~= nil then
-            localClient = client
-            mainCharacter = localClient.Character
-            myTeamID = mainCharacter.TeamID
-            print("[CharacterSwitch] Found main character: ", mainCharacter.Name)
-            return true
-        end
-    end
-    print("[CharacterSwitch] Failed to find main character")
-    return false
-end
+local requestedData = false
 
 local function EnableOrderGlow(character)
     -- Currently broken
@@ -54,77 +36,44 @@ end
 local function ChangeCharacter(targetChar)
     --EnableOrderGlow(Character.Controlled)
     local msg = Networking.Start("ChangeCharacter")
-    msg.WriteString(targetChar.Name)
+    msg.WriteUInt16(targetChar.ID)
     Networking.Send(msg)
 end
 
-local function RefreshPlayableCharacterList()
-    print("[CharacterSwitch] Refreshing character list")
-    playableCharacterList = {}
-
-    for _, character in pairs(Character.CharacterList) do
-        if character ~= nil
-                        and not character.IsDead
-                        and character.TeamID == myTeamID then
-            table.insert(playableCharacterList, character)
-        end
-    end
+local function AskForPlayableCharacterList()
+    local msg = Networking.Start("GetPlayableCharacterIDList")
+    msg.WriteBoolean(true)
+    Networking.Send(msg)
 end
 
 local function CycleCharacter(offset)
-    local startOffset = offset
-    if #playableCharacterList <= 1 then return end
+    local currentCharacter = Character.Controlled
+    local amount = #playableCharacterList
+    local currentCharacterIndex = 0
+
+    if amount <= 1 then return end
+
     for _, character in pairs(playableCharacterList) do
-        if character == localClient.Character then
+        if (character == currentCharacter) then
             currentCharacterIndex = _
             break
-        else
-            currentCharacterIndex = 0
         end
     end
 
-    while true do
-        if (currentCharacterIndex + offset > #playableCharacterList) then
-            currentCharacterIndex = 0
-            offset = startOffset
-        elseif (currentCharacterIndex + offset <= 0) then
-            currentCharacterIndex = #playableCharacterList + 1
-            offset = startOffset
-        end
+    for i = 1, amount - 1 do
+        local index = ((currentCharacterIndex - 1 + offset * i) % amount) + 1
+        local character = playableCharacterList[index]
 
-        if Util.FindClientCharacter(playableCharacterList[currentCharacterIndex+offset]) == nil then
-            ChangeCharacter(playableCharacterList[currentCharacterIndex+offset])
-            break
-        elseif offset >= #playableCharacterList then
-            break
-        else
-            if offset > 0 then
-                offset = offset + 1
-            elseif offset < 0 then
-                offset = offset - 1
-            end
+        if character ~= nil and Util.FindClientCharacter(character) == nil then
+            ChangeCharacter(character)
+            return
         end
     end
 end
 
-local function RefreshData(loop)
-    if loop == true then
-        Timer.Wait(function()
-            if FindMainCharacter() then
-                RefreshPlayableCharacterList()
-                refreshedData = true
-                return
-            else
-                Timer.Wait(function()
-                    RefreshData(true)
-                end, 500)
-            end
-        end, 500)
-    else
-        FindMainCharacter()
-        RefreshPlayableCharacterList()
-        refreshedData = true
-    end
+local function RefreshData()
+    print("[CharacterSwitch] Requesting playable characters from server")
+    AskForPlayableCharacterList()
 end
 
 Hook.Add("think", "CycleCharacter", function()
@@ -180,41 +129,41 @@ Hook.Patch(
     Hook.HookMethodType.After
 )
 
-Networking.Receive("PlayableCharacterAmount", function(msg)
-   playableCharacterAmount = msg.ReadInt32()
-   print("amount: ", playableCharacterAmount)
+Networking.Receive("PlayableCharacterIDList", function(msg)
+    playableCharacterList = {}
+
+    local amount = msg.ReadInt32()
+
+    for i = 1, amount do
+        local id = msg.ReadUInt16()
+
+        local character = Entity.FindEntityByID(id)
+
+        if character ~= nil then
+            table.insert(playableCharacterList, character)
+        end
+    end
+
+    initialized = true
 end)
 
-local function AskForPlayableCharacterAmount()
-    local msg = Networking.Start("GetPlayableCharacterAmount")
-    msg.WriteBoolean(true)
-    Networking.Send(msg)
-end
-
 Hook.Add("think", "Initialize", function()
-    local character = Character.Controlled
-    if character == nil then return end
+    if Character.Controlled == nil then return end
 
-    if not refreshedData then
-        RefreshData(True)
-    elseif (#playableCharacterList ~= playableCharacterAmount) then
-        initialized = false
-        print("[CharacterSwitch] CharacterList size mismatch: ", playableCharacterAmount, " ", #playableCharacterList)
-        AskForPlayableCharacterAmount()
-        RefreshPlayableCharacterList()
-    elseif refreshedData then
-        initialized = true
+    if not requestedData then
+        RefreshData()
+        requestedData = true
     end
 end)
 
 Hook.Add("roundStart", "ResetInitializedOnRoundStart", function()
     initialized = false
-    refreshedData = false
-    playableCharacterAmount = 0
+    requestedData = false
+    local playableCharacterList = {}
 end)
 
 Hook.Add("roundEnd", "ResetInitializedOnRoundEnd", function()
     initialized = false
-    refreshedData = false
-    playableCharacterAmount = 0
+    requestedData = false
+    local playableCharacterList = {}
 end)
