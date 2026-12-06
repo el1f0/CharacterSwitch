@@ -19,9 +19,59 @@ local function ChangeCharacter(clientName, targetName)
     print("[CharacterSwitch] Changed Character to ", targetName)
 end
 
+local function SendPlayableCharacterAmount(client)
+    if (client == nil) then
+        print("send all")
+        for _, client in pairs(Client.ClientList) do
+            if client.Character ~= nil then
+                local characterListSize = 0
+                for _, character in pairs(Character.CharacterList) do
+                    if character ~= nil
+                                    and not character.IsDead
+                                    and character.TeamID == client.Character.TeamID then
+                        characterListSize = characterListSize + 1
+                    end
+                end
+
+
+                local msg = Networking.Start("PlayableCharacterAmount")
+
+                msg.WriteInt32(characterListSize)
+                Networking.Send(msg, client.Connection)
+
+            end
+        end
+    else
+        print("send specific")
+        if client.Character ~= nil then
+            local characterListSize = 0
+            for _, character in pairs(Character.CharacterList) do
+                if character ~= nil
+                                and not character.IsDead
+                                and character.TeamID == client.Character.TeamID then
+                    characterListSize = characterListSize + 1
+                end
+            end
+
+            local msg = Networking.Start("PlayableCharacterAmount")
+
+            msg.WriteInt32(characterListSize)
+            Networking.Send(msg, client.Connection)
+
+        end
+    end
+end
+
 Networking.Receive("ChangeCharacter", function(msg, client)
     local text = msg.ReadString()
     ChangeCharacter(client.Name, text)
+end)
+
+Networking.Receive("GetPlayableCharacterAmount", function(msg, client)
+    local shouldSend = msg.ReadBoolean()
+    if shouldSend then
+        SendPlayableCharacterAmount(client)
+    end
 end)
 
 Hook.Patch(
@@ -81,63 +131,18 @@ Hook.Patch(
     Hook.HookMethodType.Before
 )
 
---[[
-Hook.Patch(
-    "ChangeCharacterBeforeSave",
-    "Barotrauma.Networking.GameServer",
-    "ClientReadServerCommand",
-    function(instance, ptable)
-        local inc = ptable["inc"]
+Hook.Add("character.created", "SendPlayableCharacterAmount", function()
+    SendPlayableCharacterAmount()
+end)
 
-        local oldPosition = inc.BitPosition
+Hook.Add("character.death", "SendPlayableCharacterAmount", function()
+    SendPlayableCharacterAmount()
+end)
 
-        local command = inc.ReadUInt16()
+Hook.Add("character.giveJobItems", "SendPlayableCharacterAmount", function()
+    SendPlayableCharacterAmount()
+end)
 
-        if command == 1 then
-            local ending = inc.ReadBoolean()
-
-            if ending then
-                local save = inc.ReadBoolean()
-                local quitCampaign = inc.ReadBoolean()
-
-                UpdateClientNameList()
-                for clientName in clientNameList do
-                    ChangeCharacter(clientName, clientName)
-                end
-                if save then
-                    print("[CharacterSwitch] SAVE & QUIT")
-                else
-                    print("[CharacterSwitch] END ROUND")
-                end
-            else
-                local continueCampaign = inc.ReadBoolean()
-
-                UpdateClientNameList()
-                for clientName in clientNameList do
-                    ChangeCharacter(clientName, clientName)
-                end
-
-                print("[CharacterSwitch] DESTINATION SELECTED AND STARTED")
-            end
-        end
-
-        inc.BitPosition = oldPosition
-    end
-)
-
-Hook.Patch(
-    "CharacterSwitchLevelTransition",
-    "Barotrauma.MultiPlayerCampaign",
-    "DoLevelTransition",
-    nil,
-    function(instance, ptable)
-
-        UpdateClientNameList()
-        for clientName in clientNameList do
-            ChangeCharacter(clientName, clientName)
-        end
-        print("[CharacterSwitch] LEVEL TRANSITION")
-    end,
-    Hook.HookMethodType.Before
-)
-]]
+Hook.Add("roundStart", "SendPlayableCharacterAmount", function()
+    SendPlayableCharacterAmount()
+end)

@@ -8,7 +8,7 @@ local myTeamID = nil
 local playableCharacterList = {}
 local initialized = false
 local refreshedData = false
-local oldPlayableCharacterListSize = #playableCharacterList
+local playableCharacterAmount = #playableCharacterList
 
 local function FindMainCharacter()
     print("[CharacterSwitch] Finding main character")
@@ -180,40 +180,41 @@ Hook.Patch(
     Hook.HookMethodType.After
 )
 
-Hook.Add("character.death", "RefreshDataOnCharacterDeath", function(character)
-    if character.TeamID == myTeamID then
-        RefreshPlayableCharacterList()
-    end
+Networking.Receive("PlayableCharacterAmount", function(msg)
+   playableCharacterAmount = msg.ReadInt32()
+   print("amount: ", playableCharacterAmount)
 end)
 
-Hook.Add("character.created", "RefreshDataOnCharacterDeath", function(character)
-    if character.TeamID == myTeamID then
+local function AskForPlayableCharacterAmount()
+    local msg = Networking.Start("GetPlayableCharacterAmount")
+    msg.WriteBoolean(true)
+    Networking.Send(msg)
+end
+
+Hook.Add("think", "Initialize", function()
+    local character = Character.Controlled
+    if character == nil then return end
+
+    if not refreshedData then
+        RefreshData(True)
+    elseif (#playableCharacterList ~= playableCharacterAmount) then
+        initialized = false
+        print("[CharacterSwitch] CharacterList size mismatch: ", playableCharacterAmount, " ", #playableCharacterList)
+        AskForPlayableCharacterAmount()
         RefreshPlayableCharacterList()
+    elseif refreshedData then
+        initialized = true
     end
 end)
 
 Hook.Add("roundStart", "ResetInitializedOnRoundStart", function()
     initialized = false
     refreshedData = false
+    playableCharacterAmount = 0
 end)
 
 Hook.Add("roundEnd", "ResetInitializedOnRoundEnd", function()
     initialized = false
     refreshedData = false
-end)
-
-Hook.Add("think", "Initialize", function()
-    local character = Character.Controlled
-
-    if character ~= nil and not refreshedData then
-        RefreshData(True)
-    elseif (#playableCharacterList ~= oldPlayableCharacterListSize) then
-        initialized = false
-        print("[CharacterSwitch] CharacterList size mismatch: ", oldPlayableCharacterListSize, " ", #playableCharacterList)
-        oldPlayableCharacterListSize = #playableCharacterList
-        RefreshPlayableCharacterList()
-    elseif refreshedData then
-        initialized = true
-    end
-
+    playableCharacterAmount = 0
 end)
