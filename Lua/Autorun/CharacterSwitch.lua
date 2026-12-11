@@ -13,7 +13,7 @@ local function EnableOrderGlow(character)
 
     if Character.Controlled ~= character then
         if character.CurrentOrders ~= nil then
-            for _, order in pairs(character.CurrentOrders) do
+            for _, order in ipairs(character.CurrentOrders) do
                 if order ~= nil then
                     print("[CharacterSwitch] Refreshing highlight: ", character.Name)
                     cm.SetOrderHighlight(
@@ -53,11 +53,16 @@ local function CycleCharacter(offset)
 
     if amount <= 1 then return end
 
-    for _, character in pairs(playableCharacterList) do
+    for _, character in ipairs(playableCharacterList) do
         if (character == currentCharacter) then
             currentCharacterIndex = _
             break
         end
+    end
+
+    if currentCharacterIndex == 0 then
+        print("[CharacterSwitch] Warning: Could not find current character in list")
+        return
     end
 
     for i = 1, amount - 1 do
@@ -69,6 +74,8 @@ local function CycleCharacter(offset)
             return
         end
     end
+
+    print("[CharacterSwitch] Warning: No available characters found")
 end
 
 local function RefreshData()
@@ -101,6 +108,7 @@ Hook.Patch(
         "System.Object"
     },
     function(instance, ptable)
+        if not initialized then return end
 
         local crewList = ptable["crewList"]
         local draggedElementData = ptable["draggedElementData"]
@@ -108,7 +116,7 @@ Hook.Patch(
         local children = crewList.Content.Children
 
         if (crewList.HasDraggedElementIndexChanged) then
-            print("[CharacterSwitch] CREW REORDERED")
+            print("[CharacterSwitch] Crew reordered, reloading list based off of crew list")
             playableCharacterList = {}
             for component in children do
                 if component ~= nil then
@@ -116,15 +124,15 @@ Hook.Patch(
                 end
             end
         else
-            for playableCharacter in playableCharacterList do
+            for _, playableCharacter in ipairs(playableCharacterList) do
                 if character == playableCharacter and Util.FindClientCharacter(character) == nil then
                     ChangeCharacter(character)
+                    return
                 end
             end
+            print("[CharacterSwitch] Warning: No available character found")
         end
 
-
-        return nil
     end,
     Hook.HookMethodType.After
 )
@@ -141,10 +149,19 @@ Networking.Receive("PlayableCharacterIDList", function(msg)
 
         if character ~= nil then
             table.insert(playableCharacterList, character)
+        else
+            print("[CharacterSwitch] Warning: Could not find character with ID: ", id)
         end
     end
-
-    initialized = true
+    if (#playableCharacterList == amount) then
+        print("[CharacterSwitch] Found all characters")
+        initialized = true
+    else
+        print("[CharacterSwitch] Warning: Failed to find all characters, retrying")
+        Timer.Wait(function()
+            AskForPlayableCharacterList()
+        end, 500)
+    end
 end)
 
 Hook.Add("think", "Initialize", function()
@@ -159,11 +176,11 @@ end)
 Hook.Add("roundStart", "ResetInitializedOnRoundStart", function()
     initialized = false
     requestedData = false
-    local playableCharacterList = {}
+    playableCharacterList = {}
 end)
 
 Hook.Add("roundEnd", "ResetInitializedOnRoundEnd", function()
     initialized = false
     requestedData = false
-    local playableCharacterList = {}
+    playableCharacterList = {}
 end)

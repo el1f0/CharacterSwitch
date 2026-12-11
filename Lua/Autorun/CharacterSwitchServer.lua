@@ -6,11 +6,11 @@ local originalCharacters = {}
 
 local function ChangeCharacter(client, targetCharacter)
     client.SetClientCharacter(targetCharacter)
-    print("[CharacterSwitch] Changed Character to ", targetCharacter.Name)
+    print("[CharacterSwitch] ", client.Name,  " changed character to ", targetCharacter.Name)
 end
 
 local function RestoreOriginalCharacters()
-    for _, client in pairs(Client.ClientList) do
+    for _, client in ipairs(Client.ClientList) do
         local originalCharacter = originalCharacters[client]
 
         if originalCharacter ~= nil then
@@ -22,7 +22,7 @@ end
 
 local function SendPlayableCharacterIDList(client)
     if (client == nil) then
-        for _, client in pairs(Client.ClientList) do
+        for _, client in ipairs(Client.ClientList) do
             if client.Character ~= nil then
                 local characterIdList = {}
                 for _, character in pairs(Character.CharacterList) do
@@ -38,7 +38,7 @@ local function SendPlayableCharacterIDList(client)
 
                 msg.WriteInt32(#characterIdList)
 
-                for _, id in pairs(characterIdList) do
+                for _, id in ipairs(characterIdList) do
                     msg.WriteUInt16(id)
                 end
 
@@ -49,7 +49,7 @@ local function SendPlayableCharacterIDList(client)
     else
         if client.Character ~= nil then
             local characterIdList = {}
-            for _, character in pairs(Character.CharacterList) do
+            for _, character in ipairs(Character.CharacterList) do
                 if character ~= nil
                                 and not character.IsDead
                                 and character.TeamID == client.Character.TeamID then
@@ -62,7 +62,7 @@ local function SendPlayableCharacterIDList(client)
 
             msg.WriteInt32(#characterIdList)
 
-            for _, id in pairs(characterIdList) do
+            for _, id in ipairs(characterIdList) do
                 msg.WriteUInt16(id)
             end
 
