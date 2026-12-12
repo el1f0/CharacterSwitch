@@ -61,8 +61,8 @@ local function CycleCharacter(offset)
     end
 
     if currentCharacterIndex == 0 then
-        print("[CharacterSwitch] Warning: Could not find current character in list")
-        return
+        print("[CharacterSwitch] Warning: Could not find current character in list, falling back to first character in list")
+        currentCharacterIndex = 1
     end
 
     for i = 1, amount - 1 do
@@ -138,6 +138,8 @@ Hook.Patch(
 )
 
 Networking.Receive("PlayableCharacterIDList", function(msg)
+    if not requestedData then return end
+
     playableCharacterList = {}
 
     local amount = msg.ReadInt32()

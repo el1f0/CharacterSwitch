@@ -10,12 +10,16 @@ local function ChangeCharacter(client, targetCharacter)
 end
 
 local function RestoreOriginalCharacters()
+    print("[CharacterSwitch] Restoring to original characters")
     for _, client in ipairs(Client.ClientList) do
         local originalCharacter = originalCharacters[client]
 
-        if originalCharacter ~= nil then
+        if originalCharacter ~= nil and not originalCharacter.isDead then
             ChangeCharacter(client, originalCharacter)
             originalCharacters[client] = nil
+
+        else
+            print("[CharacterSwitch] Warning: Original character to client ", client.Name, " is either dead, not found, or hasn't switched to another character")
         end
     end
 end
@@ -77,11 +81,12 @@ Networking.Receive("ChangeCharacter", function(msg, client)
     local character = Entity.FindEntityByID(characterID)
 
     if character == nil then
-        print("[CharacerSwitch] Could not find character")
+        print("[CharacterSwitch] Warning: Could not find character")
         return
     end
 
     if originalCharacters[client] == nil then
+        print("[CharacterSwitch] Adding character ", client.Character.Name, " to original character list")
         originalCharacters[client] = client.Character
     end
 
